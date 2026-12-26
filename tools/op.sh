@@ -229,6 +229,32 @@ EOF
   et="$(date +%s)"
   echo -e " ↳ [${GREEN}✔${NC}] Files pulled successfully in $((et - st)) seconds."
 
+  # Headlight big driving model
+  local model_path="openpilot/selfdrive/modeld/models/big_driving_supercombo.onnx"
+  local model_url="https://huggingface.co/commaai/openpilot_driving_models/resolve/579406b426fe1f98066f27a5463522ea980f9087/0468a55e-bf03-45c9-a32e-e5d05f42b412/24576/big_driving_supercombo.onnx"
+  local model_sha="1c0b59d6b9e5a499cf491bdd7020303f30bd2b022a5fba68ca57d42f4cb2627d"
+
+  echo "Checking big driving model..."
+
+  if ! echo "$model_sha  $model_path" | sha256sum -c --status; then
+    echo "Downloading big driving model..."
+
+    if ! curl -fL --retry 3 "$model_url" -o "$model_path.tmp"; then
+      echo "Failed to download big driving model!"
+      return 1
+    fi
+
+    if ! echo "$model_sha  $model_path.tmp" | sha256sum -c --status; then
+      echo "Big driving model checksum mismatch!"
+      rm -f "$model_path.tmp"
+      return 1
+    fi
+
+    mv "$model_path.tmp" "$model_path" || return 1
+  fi
+
+  echo "Big driving model verified."
+
   op_check
 }
 
