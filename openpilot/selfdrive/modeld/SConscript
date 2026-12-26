@@ -16,6 +16,12 @@ if arch not in ('comma_arm64', 'Darwin') and ctypes.util.find_library('LLVM') is
   Return()
 
 lenv = env.Clone()
+
+for key in ("LD_LIBRARY_PATH", "CUDA_PATH",
+            "CUDA_HOME", "NVRTC_PATH"):
+  if key in os.environ:
+    lenv["ENV"][key] = os.environ[key]
+
 lenv.PrependENVPath('PYTHONPATH', Dir('#tinygrad_repo').abspath)
 
 tinygrad_root = env.Dir("#").abspath
