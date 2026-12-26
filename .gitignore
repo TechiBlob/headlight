@@ -98,3 +98,7 @@ build/
 .context/
 PLAN.md
 TASK.md
+
+# Headlight big driving model
+openpilot/selfdrive/modeld/models/big_driving_supercombo.onnx
+openpilot/selfdrive/modeld/models/big_driving_supercombo.onnx.tmp
