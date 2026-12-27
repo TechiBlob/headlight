@@ -1,111 +1,183 @@
-<div align="center" style="text-align: center;">
+# Headlight
 
-<h1>openpilot</h1>
+Headlight is an open-source, hardware-independent driving research platform built on openpilot, extending end-to-end learned driving with point-to-point navigation.
 
-<p>
-  <b>openpilot is an operating system for robotics.</b>
-  <br>
-  Currently, it upgrades the driver assistance system in 325+ supported cars.
-</p>
+Headlight combines a neural driving policy with a global planner, allowing a vehicle to navigate toward a specified destination rather than simply following the road ahead. It is designed to operate on commercially available NVIDIA Jetson hardware and integrate with a variety of vehicle platforms through a modular drive-by-wire architecture.
 
-<h3>
-  <a href="https://docs.comma.ai">Docs</a>
-  <span> · </span>
-  <a href="https://docs.comma.ai/contributing/roadmap/">Roadmap</a>
-  <span> · </span>
-  <a href="https://github.com/commaai/openpilot/blob/master/docs/CONTRIBUTING.md">Contribute</a>
-  <span> · </span>
-  <a href="https://discord.comma.ai">Community</a>
-  <span> · </span>
-  <a href="https://comma.ai/shop">Try it on a comma four</a>
-</h3>
+The project was originally developed as an Electrical and Computer Engineering honors thesis at the Virginia Military Institute (VMI), using a drive-by-wire golf cart as its initial research and development platform.
 
-Quick start: `bash <(curl -fsSL openpilot.comma.ai)`
+## Features
 
-[![openpilot tests](https://github.com/commaai/openpilot/actions/workflows/tests.yaml/badge.svg)](https://github.com/commaai/openpilot/actions/workflows/tests.yaml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![X Follow](https://img.shields.io/twitter/follow/comma_ai)](https://x.com/comma_ai)
-[![Discord](https://img.shields.io/discord/469524606043160576)](https://discord.comma.ai)
+Headlight brings together the following capabilities:
 
-</div>
+* Point-to-point navigation using a dedicated global planner.
+* End-to-end lateral and longitudinal driving using the Impala driving model.
+* Route planning, maneuver selection, route tracking, and destination management.
+* Dual GMSL2 road camera support.
+* GPU-accelerated neural network inference using NVIDIA CUDA and tinygrad.
+* Camera-based driver monitoring using the Logitech C920.
+* GNSS and inertial localization.
+* Support for compatible automotive radar systems.
+* Modular vehicle interfaces for drive-by-wire control.
+* Real-time driving visualization, navigation, and system diagnostics.
 
-<div align="center">
-  <a href="https://youtu.be/nO-Zst9sWQY" title="Introducing openpilot 1.0"><img src="https://github.com/user-attachments/assets/927ba440-652b-4237-815d-94bccb292748" alt="Introducing openpilot 1.0" width="100%"></a>
-</div>
+Headlight is a supervised driving research platform and is not intended to replace an attentive human driver.
 
+## Architecture
 
-## Using openpilot in a car
+Headlight follows a hierarchical driving architecture that separates global navigation from learned local driving and vehicle-specific control.
 
-To use openpilot in a car, you need four things:
-1. **Supported Device:** a comma four, available at [comma.ai/shop/comma-four](https://comma.ai/shop/comma-four).
-2. **Software:** The setup procedure for the comma four allows users to enter a URL for custom software. Use the URL `openpilot.comma.ai` to install the release version.
-3. **Supported Car:** Ensure that you have one of [the 325+ supported cars](docs/CARS.md).
-4. **Car Harness:** You will also need a [car harness](https://comma.ai/shop/car-harness) to connect your comma four to your car.
+```mermaid
+flowchart TD
+    A[Destination] --> B[Global Planner]
+    C[Map Data] --> B
+    D[GNSS and Localization] --> B
+    B --> E[Navigation Intent]
+    F[GMSL2 Road Cameras] --> G[Impala Driving Model]
+    E --> G
+    G --> H[Vehicle Controllers]
+    I[Radar] --> H
+    J[Driver Monitoring] --> K[Safety and Engagement]
+    K --> H
+    H --> L[Vehicle Interface]
+    L --> M[Steering, Acceleration and Braking]
+```
 
-We have detailed instructions for [how to install the harness and device in a car](https://comma.ai/setup). Note that it's possible to run openpilot on [other hardware](https://blog.comma.ai/self-driving-car-for-free/), although it's not plug-and-play.
+The global planner determines where the vehicle should go, the driving model determines how it should navigate its immediate environment, and the vehicle controllers translate the resulting driving policy into physical vehicle motion.
 
+This separation allows the navigation and driving components to remain largely independent of the vehicle on which they operate.
 
-### Branches
+### Global Planner
 
-Running `master` and other branches directly is supported, but it's recommended to run one of the following prebuilt branches:
+The global planner, `globalplannerd`, extends the capabilities of openpilot beyond conventional road-following driver assistance.
 
-| comma four branch      | comma 3X branch        | URL                                    | description                                                                         |
-|------------------------|------------------------|----------------------------------------|-------------------------------------------------------------------------------------|
-| `release-mici`         | `release-tizi`         | openpilot.comma.ai                     | This is openpilot's release branch.                                                 |
-| `release-mici-staging` | `release-tizi-staging` | openpilot-test.comma.ai                | This is the staging branch for releases. Use it to get new releases slightly early. |
-| `nightly`              | `nightly`              | openpilot-nightly.comma.ai             | This is the bleeding edge development branch. Do not expect this to be stable.      |
-| `nightly-dev`          | `nightly-dev`          | installer.comma.ai/commaai/nightly-dev | Same as nightly, but includes experimental development features for some cars.      |
+Given a destination, the global planner creates a route, tracks the vehicle's position along that route, and generates navigation intent for the driving model.
 
-For [chestnut](https://comma.ai/shop/chestnut), use the following installer URLs:
+Its responsibilities include:
 
-| branch                       | URL                                                        | description                                                                         |
-|------------------------------|------------------------------------------------------------|-------------------------------------------------------------------------------------|
-| `nightly-chestnut`           | installer.comma.ai/commaai/nightly-chestnut                | This is the bleeding edge development branch. Do not expect this to be stable.      |
-| `nightly-chestnut-dev`       | installer.comma.ai/commaai/nightly-chestnut-dev            | Same as nightly, but includes experimental development features for some cars.      |
+* Global route generation.
+* Geographic localization and map matching.
+* Route progress tracking.
+* Maneuver selection and timing.
+* Navigation-aware driving model conditioning.
+* Detection of route deviations and route recalculation.
+* Destination arrival detection.
 
-## To start developing openpilot
+Rather than directly commanding steering angles, the global planner communicates high-level driving intent to the neural driving policy. The driving model remains responsible for interpreting the road scene and producing appropriate local driving behavior.
 
-openpilot is developed by [comma](https://comma.ai/) and by users like you. We welcome both pull requests and issues on [GitHub](https://github.com/commaai/openpilot).
+### Impala Driving Model
 
-* Join the [community Discord](https://discord.comma.ai)
-* Check out [the contributing docs](docs/CONTRIBUTING.md)
-* Check out the [openpilot tools](tools/)
-* Code documentation lives at [docs.comma.ai](https://docs.comma.ai)
-* Information about running openpilot lives on the [community wiki](https://github.com/commaai/openpilot/wiki)
+Headlight uses Impala, a pretrained chestnut-class end-to-end driving model developed by comma.ai.
 
-Want to get paid to work on openpilot? [comma is hiring](https://comma.ai/jobs#open-positions) and offers lots of [bounties](https://comma.ai/bounties) for external contributors.
+Impala combines a ConvNeXt-XL visual encoder with transformer-based temporal driving policies. It processes narrow and wide camera imagery, historical visual features, maneuver requests, and actuator timing information to predict vehicle motion.
 
-## Safety and Testing
+The model provides predictions for:
 
-* openpilot observes [ISO26262](https://en.wikipedia.org/wiki/ISO_26262) guidelines, see [SAFETY.md](docs/SAFETY.md) for more details.
-* openpilot has software-in-the-loop [tests](.github/workflows/tests.yaml) that run on every commit.
-* The code enforcing the safety model is written in C, see [opendbc](https://github.com/commaai/opendbc#code-rigor) and [panda](https://github.com/commaai/panda#code-rigor) code rigor for more details.
-* opendbc has software-in-the-loop [safety tests](https://github.com/commaai/opendbc/tree/master/opendbc/safety/tests) for every supported car.
-* Internally, we have a hardware-in-the-loop [test suite](alfred.toml) that builds and tests openpilot on device.
-* panda has additional hardware-in-the-loop [tests](https://github.com/commaai/panda/tree/master/tests/hitl).
-* We run the latest openpilot in a testing closet containing 10 comma devices continuously replaying routes.
+* Lateral and longitudinal acceleration.
+* Future vehicle trajectory.
+* Lane boundaries and road edges.
+* Lead vehicle position and motion.
+* Camera odometry.
+* Driving-related behavioral predictions.
 
-<details>
-<summary>MIT Licensed</summary>
+Headlight utilizes the model's existing maneuver-conditioning interface to connect global navigation with learned local driving.
 
-openpilot is released under the MIT license. Some parts of the software are released under other licenses as specified.
+The driving model runs natively on NVIDIA GPUs using tinygrad and CUDA, without requiring Qualcomm hardware or an external comma accelerator.
 
-Any user of this software shall indemnify and hold harmless Comma.ai, Inc. and its directors, officers, employees, agents, stockholders, affiliates, subcontractors and customers from and against all allegations, claims, actions, suits, demands, damages, liabilities, obligations, losses, settlements, judgments, costs and expenses (including without limitation attorneys’ fees and costs) which arise out of, relate to or result from any use of this software by user.
+### Driver Monitoring
 
-**THIS IS ALPHA QUALITY SOFTWARE FOR RESEARCH PURPOSES ONLY. THIS IS NOT A PRODUCT.
-YOU ARE RESPONSIBLE FOR COMPLYING WITH LOCAL LAWS AND REGULATIONS.
-NO WARRANTY EXPRESSED OR IMPLIED.**
-</details>
+Headlight retains openpilot's camera-based driver monitoring architecture, adapted to use a Logitech C920 USB camera.
 
-<details>
-<summary>User Data and comma Account</summary>
+The driver monitoring model runs independently of the primary driving model using tinygrad's CPU LLVM backend. This separation allows the NVIDIA GPU to prioritize driving model inference while maintaining continuous driver monitoring.
 
-By default, openpilot uploads driving data to our servers. You can also access your data through [comma connect](https://connect.comma.ai/). We use your data to train better models and improve openpilot for everyone.
+## Hardware
 
-openpilot is open source software, and users can disable data collection if they wish.
+Headlight is designed around readily available computing and automotive sensing hardware.
 
-openpilot logs the road-facing cameras, CAN, GPS, IMU, magnetometer, thermal sensors, crashes, and operating system logs.
-The driver-facing camera and microphone are only logged if you explicitly opt-in in settings.
+The primary development platform consists of:
 
-By using openpilot, you agree to [our Privacy Policy](https://comma.ai/privacy). You understand that use of this software or its related services will generate certain types of user data, which may be logged and stored at the sole discretion of comma. By accepting this agreement, you grant an irrevocable, perpetual, worldwide right to comma for the use of this data.
-</details>
+| Component | Hardware |
+| --- | --- |
+| Computing platform | NVIDIA Jetson Orin NX 16 GB |
+| Carrier board | Seeed Studio reComputer J4012 |
+| Narrow road camera | Sensing ISX031 GMSL2, 60° FOV |
+| Wide road camera | Sensing ISX031 GMSL2, 190° FOV |
+| Driver monitoring camera | Logitech C920 Pro |
+| Radar | Ford Aptiv MRR |
+| Vehicle interface | CAN / Drive-by-wire |
+| Operating system | Ubuntu Linux |
+| Driving inference backend | CUDA |
+| Driver monitoring backend | CPU LLVM |
+
+Headlight is not tied exclusively to this hardware configuration. Alternative cameras, sensors, computing platforms, and vehicle interfaces can be integrated through the appropriate software interfaces and calibration procedures.
+
+## Vehicle Support
+
+Headlight's initial development and validation platform is a custom drive-by-wire electric golf cart.
+
+The project retains openpilot's modular vehicle control architecture and leverages opendbc to support further vehicle integrations.
+
+The long-term objective is to enable Headlight to operate across compatible vehicle platforms without requiring changes to its core navigation or driving model architecture.
+
+Vehicle support depends on the availability of suitable steering, acceleration, braking, sensing, and safety interfaces. Compatibility with openpilot alone does not guarantee compatibility with all Headlight capabilities.
+
+## User Interface
+
+Headlight provides a navigation-focused interface for selecting destinations, visualizing the planned route, monitoring driving behavior, and displaying vehicle and system information.
+
+The interface also provides access to engineering diagnostics for development and research, including model predictions, localization, inference performance, sensor status, and vehicle control feedback.
+
+## Development
+
+Headlight is developed primarily for NVIDIA Jetson platforms running Linux. Development and model compilation can also be performed on compatible NVIDIA-equipped Linux workstations, including WSL2 environments.
+
+The project builds upon several open-source technologies:
+
+* [openpilot](https://github.com/commaai/openpilot) — Core driving software and infrastructure.
+* [opendbc](https://github.com/commaai/opendbc) — Vehicle interfaces and CAN definitions.
+* [tinygrad](https://github.com/tinygrad/tinygrad) — Neural network compilation and inference.
+* [msgq](https://github.com/commaai/msgq) — Inter-process communication.
+* [rednose](https://github.com/commaai/rednose) — State estimation and filtering.
+
+Headlight replaces comma-specific hardware dependencies with interfaces suitable for generic Linux and NVIDIA Jetson systems, including native camera acquisition, model execution, sensor integration, and hardware management.
+
+## Research Objectives
+
+Headlight investigates whether a pretrained end-to-end driving policy can be extended to perform supervised point-to-point navigation through an independent global planning architecture, without requiring modification of the underlying neural network weights.
+
+The project explores:
+
+* Navigation conditioning of learned driving policies.
+* Hierarchical autonomous driving architectures.
+* Integration of neural and conventional planning methods.
+* Real-time inference on embedded computing platforms.
+* Cross-platform vehicle integration.
+* Localization and route adherence.
+* Driving model performance in low-speed environments.
+
+## Roadmap
+
+- [x] NVIDIA Jetson platform integration
+- [x] GMSL2 road camera acquisition
+- [x] Native CUDA driving model inference
+- [x] Logitech C920 driver monitoring
+- [x] Global planning and navigation integration
+- [x] Drive-by-wire golf cart integration
+- [ ] Native map-conditioned driving models
+- [ ] Expanded surrounding-environment perception
+- [ ] Additional vehicle integrations
+- [ ] Extended simulation and closed-course validation
+
+## Safety
+
+Headlight is experimental research software. It is not a certified autonomous driving system and is not intended for unattended operation or deployment on public roads.
+
+Testing should be conducted in controlled environments with an attentive human supervisor, independent emergency-stop mechanisms, and appropriate vehicle safety systems.
+
+## Acknowledgements
+
+Headlight builds upon the work of comma.ai and the wider openpilot open-source community. Their research, driving models, software infrastructure, and commitment to open-source development make projects such as Headlight possible.
+
+## License
+
+Headlight incorporates software from openpilot and other open-source projects. Their respective licenses and copyright notices remain applicable.
